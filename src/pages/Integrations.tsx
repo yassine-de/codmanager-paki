@@ -133,6 +133,30 @@ const Integrations = () => {
       { key: "carrier_pickup_address_code", value: apiAccountNumber, updated_at: now },
       { key: "carrier_sync_interval_minutes", value: syncInterval, updated_at: now },
     ];
+    const { data: current, error: readError } = await supabase
+      .from("app_settings")
+      .select("key, value")
+      .in("key", ["postex_api_token", "carrier_api_token"]);
+    if (readError) {
+      toast.error("Error saving API configuration");
+      setApiSaving(false);
+      return;
+    }
+    const byKey = Object.fromEntries((current || []).map((d) => [d.key, d.value]));
+    const previousToken = byKey.postex_api_token || byKey.carrier_api_token;
+    // postex_* keys take priority in the edge functions, so keep them in step with this form.
+    settings.push(
+      { key: "postex_api_token", value: apiKey, updated_at: now },
+      { key: "postex_pickup_address_code", value: apiAccountNumber, updated_at: now },
+    );
+    if (previousToken && previousToken !== apiKey) {
+      // Account switch: keep the old token for parcels already booked there, and drop
+      // address settings that belong to the old account.
+      settings.push({ key: "postex_old_api_token", value: previousToken, updated_at: now });
+      for (const key of ["postex_store_address_code", "carrier_store_address_code", "postex_pickup_address", "carrier_pickup_address"]) {
+        settings.push({ key, value: "", updated_at: now });
+      }
+    }
     const { error } = await supabase
       .from("app_settings")
       .upsert(settings, { onConflict: "key" });

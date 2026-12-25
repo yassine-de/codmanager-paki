@@ -17,12 +17,14 @@ async function getCarrierConfig(supabase: ReturnType<typeof createClient>) {
   const { data: settings } = await supabase
     .from("app_settings")
     .select("key,value")
-    .in("key", ["carrier_api_token", "carrier_sync_enabled", "postex_api_token"]);
+    .in("key", ["carrier_api_token", "carrier_sync_enabled", "postex_api_token", "postex_old_api_token"]);
   const byKey = Object.fromEntries((settings || []).map((s: any) => [s.key, s.value]));
   const token = byKey.postex_api_token || byKey.carrier_api_token || Deno.env.get("POSTEX_API_TOKEN") || Deno.env.get("CARRIER_API_TOKEN");
   if (!token) throw new Error("PostEx API token is not configured");
   return {
     token,
+    // Previous merchant account: parcels booked there can only be tracked with its token.
+    oldToken: byKey.postex_old_api_token || "",
     enabled: byKey.carrier_sync_enabled !== "false",
   };
 }
@@ -133,11 +135,17 @@ Deno.serve(async (req) => {
     async function processShipment(shipment: any) {
       try {
         const tracking = shipment.tracking_number || shipment.carrier_order_id;
-        const res = await fetch(`${POSTEX_API_BASE}/v1/track-order/${encodeURIComponent(tracking)}`, {
-          method: "GET",
-          headers: postexHeaders(cfg.token),
-        });
-        const data = await res.json();
+        const track = async (token: string) => {
+          const res = await fetch(`${POSTEX_API_BASE}/v1/track-order/${encodeURIComponent(tracking)}`, {
+            method: "GET",
+            headers: postexHeaders(token),
+          });
+          return { res, data: await res.json() };
+        };
+        let { res, data } = await track(cfg.token);
+        if (cfg.oldToken && (!res.ok || String(data?.statusCode || "") !== "200")) {
+          ({ res, data } = await track(cfg.oldToken));
+        }
         if (!res.ok || String(data?.statusCode || "") !== "200") {
           throw new Error(`PostEx tracking failed: ${JSON.stringify(data).substring(0, 300)}`);
         }
@@ -201,8 +209,9 @@ Deno.serve(async (req) => {
 
         return { shipment_id: shipment.id, order_id: shipment.order_id, carrier_status: status.status, mapped_status: deliveryStatus, updated: true };
       } catch (e) {
+        // A tracking error must not mark a booked parcel "failed": the booking retry would
+        // create a second parcel for it.
         await supabase.from("shipments").update({
-          sync_status: "failed",
           sync_error: (e as Error).message,
           last_synced_at: new Date().toISOString(),
         }).eq("id", shipment.id);

@@ -21,6 +21,13 @@ For every relevant change, add an entry before pushing:
 
 ## Changes
 
+### 2026-12-25 - Anwar Bounasser
+- Commit: see `Support switching PostEx merchant account`
+- Area: Shipping / PostEx / Integrations
+- Change: Prepares the switch to a new PostEx merchant account. Tracking, labels and load sheets fall back to the previous token (`postex_old_api_token`) for parcels booked on the old account. An order that already has a tracking number is never booked again, and a tracking error no longer marks a shipment `failed` (the booking retry could have created a second parcel). Saving the Integrations form now also writes the `postex_*` keys (they take priority over `carrier_*`, so the form alone had no effect), keeps the previous token, and clears the old account's address settings.
+- Reason: User changed PostEx account; new orders must go to the new one.
+- Notes: `carrier-status-sync` (v16) and `shipping-sync` (v17) deployed. The new token is saved by the user in the Integrations page; it was not yet saved when this entry was written. Not tested against PostEx. No new `tsc`/`eslint` issues.
+
 ### 2026-11-12 - Anwar Bounasser
 - Commit: data fix only, no code change (follow-up to `5d684cc`)
 - Area: Shipping / PostEx / Orders data

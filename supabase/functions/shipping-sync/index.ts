@@ -37,6 +37,7 @@ async function getCarrierConfig(supabase: ReturnType<typeof createClient>) {
       "carrier_pickup_address_code",
       "carrier_store_address_code",
       "postex_api_token",
+      "postex_old_api_token",
       "postex_pickup_address",
       "postex_pickup_address_code",
       "postex_store_address_code",
@@ -48,6 +49,8 @@ async function getCarrierConfig(supabase: ReturnType<typeof createClient>) {
 
   return {
     token,
+    // Previous merchant account: its parcels can only be tracked / printed with its token.
+    oldToken: byKey.postex_old_api_token || "",
     enabled: byKey.carrier_sync_enabled !== "false",
     pickupAddress: byKey.postex_pickup_address || byKey.carrier_pickup_address || Deno.env.get("POSTEX_PICKUP_ADDRESS") || "",
     pickupAddressCode: byKey.postex_pickup_address_code || byKey.carrier_pickup_address_code || Deno.env.get("POSTEX_PICKUP_ADDRESS_CODE") || "",
@@ -216,7 +219,8 @@ async function createShipment(supabase: ReturnType<typeof createClient>, order: 
     .eq("order_uuid", order.id)
     .eq("carrier_id", carrier.id)
     .maybeSingle();
-  if (existing?.sync_status === "synced") {
+  // A tracking number means the parcel already exists at PostEx: never book it twice.
+  if (existing?.sync_status === "synced" || existing?.tracking_number) {
     await supabase.from("fulfillment_items").upsert({
       order_uuid: order.id,
       order_id: order.order_id,
@@ -369,11 +373,17 @@ async function syncConfirmedOrder(supabase: ReturnType<typeof createClient>, ord
 
 async function trackByTrackingNumber(supabase: ReturnType<typeof createClient>, trackingNumber: string) {
   const cfg = await getCarrierConfig(supabase);
-  const res = await fetch(`${POSTEX_API_BASE}/v1/track-order/${encodeURIComponent(trackingNumber)}`, {
-    method: "GET",
-    headers: postexHeaders(cfg.token),
-  });
-  const data = await res.json();
+  const track = async (token: string) => {
+    const res = await fetch(`${POSTEX_API_BASE}/v1/track-order/${encodeURIComponent(trackingNumber)}`, {
+      method: "GET",
+      headers: postexHeaders(token),
+    });
+    return { res, data: await res.json() };
+  };
+  let { res, data } = await track(cfg.token);
+  if (cfg.oldToken && (!res.ok || String(data?.statusCode || "") !== "200")) {
+    ({ res, data } = await track(cfg.oldToken));
+  }
   if (!res.ok || String(data?.statusCode || "") !== "200") {
     throw new Error(`PostEx tracking failed: ${JSON.stringify(data).substring(0, 300)}`);
   }
@@ -434,14 +444,16 @@ async function trackByTrackingNumber(supabase: ReturnType<typeof createClient>, 
 async function generateLoadSheet(supabase: ReturnType<typeof createClient>, trackingNumbers: string[]) {
   const cfg = await getCarrierConfig(supabase);
   if (trackingNumbers.length === 0) throw new Error("tracking_numbers required");
-  const res = await fetch(`${POSTEX_API_BASE}/v2/generate-load-sheet`, {
+  const request = (token: string) => fetch(`${POSTEX_API_BASE}/v2/generate-load-sheet`, {
     method: "POST",
-    headers: postexHeaders(cfg.token),
+    headers: postexHeaders(token),
     body: JSON.stringify({
       pickupAddress: cfg.pickupAddress || undefined,
       trackingNumbers,
     }),
   });
+  let res = await request(cfg.token);
+  if (!res.ok && cfg.oldToken) res = await request(cfg.oldToken);
   const contentType = res.headers.get("content-type") || "";
   const bytes = await res.arrayBuffer();
   if (!res.ok) {
@@ -461,10 +473,12 @@ async function generateAirwayBill(supabase: ReturnType<typeof createClient>, tra
   if (trackingNumbers.length > 10) throw new Error("PostEx labels support a maximum of 10 tracking numbers per PDF");
 
   const params = new URLSearchParams({ trackingNumbers: trackingNumbers.join(",") });
-  const res = await fetch(`${POSTEX_API_BASE}/v1/get-invoice?${params.toString()}`, {
+  const request = (token: string) => fetch(`${POSTEX_API_BASE}/v1/get-invoice?${params.toString()}`, {
     method: "GET",
-    headers: postexHeaders(cfg.token),
+    headers: postexHeaders(token),
   });
+  let res = await request(cfg.token);
+  if (!res.ok && cfg.oldToken) res = await request(cfg.oldToken);
   const contentType = res.headers.get("content-type") || "";
   const bytes = await res.arrayBuffer();
   if (!res.ok) {
