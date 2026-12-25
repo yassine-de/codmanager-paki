@@ -22,6 +22,13 @@ For every relevant change, add an entry before pushing:
 ## Changes
 
 ### 2026-12-25 - Anwar Bounasser
+- Commit: data/config only (follow-up to `7f03cd1`)
+- Area: Shipping / PostEx
+- Change: The new PostEx account token was saved from the Integrations page (old token kept in `postex_old_api_token`, pickup code `001`). Verified with a marked test order `TEST-PX-01`: booked by the retry cron (tracking 20799490000001) and visible in the new merchant account. The next status sync tracked 400 parcels with 0 errors.
+- Reason: Confirm the account switch works end to end.
+- Notes: `TEST-PX-01` still has to be cancelled in PostEx and deleted from the CRM.
+
+### 2026-12-25 - Anwar Bounasser
 - Commit: see `Support switching PostEx merchant account`
 - Area: Shipping / PostEx / Integrations
 - Change: Prepares the switch to a new PostEx merchant account. Tracking, labels and load sheets fall back to the previous token (`postex_old_api_token`) for parcels booked on the old account. An order that already has a tracking number is never booked again, and a tracking error no longer marks a shipment `failed` (the booking retry could have created a second parcel). Saving the Integrations form now also writes the `postex_*` keys (they take priority over `carrier_*`, so the form alone had no effect), keeps the previous token, and clears the old account's address settings.
