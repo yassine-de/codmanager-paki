@@ -15,25 +15,9 @@ import { DailyConfirmationReport } from "@/components/DailyConfirmationReport";
 import { confirmationRatePercent } from "@/lib/confirmation-rate";
 import { deliveryRatePercent, isDeliveredStatus, isInShippedDeliveryPool } from "@/lib/delivery-rate";
 import { useAuth } from "@/contexts/AuthContext";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 type DateField = "created" | "updated";
-
-const PAGE_SIZE = 1000; // Supabase's per-request row cap
-const PARALLEL_PAGES = 8;
-
-// Fetches pages in parallel waves: one-after-another took ~60 round trips on this page.
-async function fetchAllPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
-  const all: T[] = [];
-  for (let start = 0; ; start += PARALLEL_PAGES) {
-    const results = await Promise.all(Array.from({ length: PARALLEL_PAGES }, (_, i) =>
-      page((start + i) * PAGE_SIZE, (start + i + 1) * PAGE_SIZE - 1)));
-    for (const { data, error } of results) {
-      if (error) throw error;
-      all.push(...(data ?? []));
-      if ((data?.length ?? 0) < PAGE_SIZE) return all;
-    }
-  }
-}
 
 export default function ConfirmationAnalytics() {
   const { authUser } = useAuth();

@@ -11,6 +11,7 @@ import { DateRange } from "react-day-picker";
 import { DatePresetFilter, type DatePresetValue } from "@/components/DatePresetFilter";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 type RevenueTab = "shipping" | "call_center" | "cod" | "sourcing";
 
@@ -59,55 +60,29 @@ type FinanceSourcingRow = {
 };
 
 async function fetchAllFinanceOrders(): Promise<FinanceOrderRow[]> {
-  const rows: FinanceOrderRow[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<FinanceOrderRow>((from, to) =>
+    supabase
       .from("orders")
       .select("id, order_id, confirmation_status, delivery_status, product_name, seller_id, price, last_price, quantity, total_amount, shipping_cost, weight, invoice_id, created_at")
       .order("created_at", { ascending: false })
-      .range(from, from + FINANCE_PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as FinanceOrderRow[];
-    rows.push(...page);
-    if (page.length < FINANCE_PAGE_SIZE) break;
-    from += FINANCE_PAGE_SIZE;
-  }
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 async function fetchAllFinanceInvoices(): Promise<FinanceInvoiceRow[]> {
-  const rows: FinanceInvoiceRow[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<FinanceInvoiceRow>((from, to) =>
+    supabase
       .from("invoices")
       .select("id, status, invoice_number, paid_at")
-      .range(from, from + FINANCE_PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as FinanceInvoiceRow[];
-    rows.push(...page);
-    if (page.length < FINANCE_PAGE_SIZE) break;
-    from += FINANCE_PAGE_SIZE;
-  }
-  return rows;
+      .range(from, to));
 }
 
 async function fetchAllFinanceSourcingRequests(): Promise<FinanceSourcingRow[]> {
-  const rows: FinanceSourcingRow[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<FinanceSourcingRow>((from, to) =>
+    supabase
       .from("sourcing_requests")
       .select("id, display_id, seller_id, product_name, quantity, unit_price, shipping_cost, total_price, landed_price, seller_price, payment_status, seller_validated, status, created_at")
-      .range(from, from + FINANCE_PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as FinanceSourcingRow[];
-    rows.push(...page);
-    if (page.length < FINANCE_PAGE_SIZE) break;
-    from += FINANCE_PAGE_SIZE;
-  }
-  return rows;
+      .range(from, to));
 }
 
 export default function FinanceAnalytics() {

@@ -24,6 +24,7 @@ import { DateRange } from "react-day-picker";
 import { supabase } from "@/integrations/supabase/client";
 import { confirmationRatePercent } from "@/lib/confirmation-rate";
 import { isInShippedDeliveryPool } from "@/lib/delivery-rate";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -51,47 +52,30 @@ type SellerSortField = "orders" | "confirmed" | "confPct" | "shipped" | "deliver
 
 const ORDER_SELECT =
   "id, order_id, confirmation_status, confirmation_channel, delivery_status, product_name, seller_id, price, quantity, created_at, confirmed_at, delivered_at, updated_at";
-const PAGE_SIZE = 1000;
 const DELIVERED_STATUSES = ["delivered", "paid"];
 
 // ─── Data Fetching ────────────────────────────────────────────────────────────
 
 async function fetchAllOrders(): Promise<Order[]> {
-  const rows: Order[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<Order>((from, to) =>
+    supabase
       .from("orders")
       .select(ORDER_SELECT)
       .order("created_at", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as Order[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 type ConfirmationStatusEvent = { order_id: string; new_value: string; created_at: string };
 
 async function fetchAllConfirmationStatusEvents(): Promise<ConfirmationStatusEvent[]> {
-  const rows: ConfirmationStatusEvent[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<ConfirmationStatusEvent>((from, to) =>
+    supabase
       .from("order_history")
       .select("order_id, new_value, created_at")
       .eq("field_changed", "confirmation_status")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as ConfirmationStatusEvent[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

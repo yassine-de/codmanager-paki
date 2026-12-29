@@ -19,6 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { confirmationRatePercent } from "@/lib/confirmation-rate";
 import { isInShippedDeliveryPool } from "@/lib/delivery-rate";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -55,7 +56,6 @@ type ProductSortField = "name" | "total" | "confirmed" | "confRate" | "delivered
 const ORDER_SELECT =
   "id, order_id, confirmation_status, delivery_status, product_name, cancel_reason, created_at, confirmed_at, shipped_at, delivered_at, updated_at, source_ref";
 
-const PAGE_SIZE = 1000;
 
 const CONFIRMED_STATUSES = ["confirmed"];
 const CANCELLED_STATUSES = ["cancelled"];
@@ -155,22 +155,14 @@ function isWithinRange(date: Date, range: DateRange | undefined): boolean {
 // ─── Fetch (seller-scoped, never leaks other sellers' data) ──────────────────
 
 async function fetchSellerOrders(sellerId: string): Promise<Order[]> {
-  const rows: Order[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<Order>((from, to) =>
+    supabase
       .from("orders")
       .select(ORDER_SELECT)
       .eq("seller_id", sellerId)          // hard-locked to current seller
       .order("created_at", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as Order[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 type ConfirmationStatusEvent = { order_id: string; new_value: string; created_at: string };
@@ -179,19 +171,10 @@ type ConfirmationStatusEvent = { order_id: string; new_value: string; created_at
 // RPC that returns only this narrow shape (no old_value/changed_by/other
 // field types) — a seller only gets events for their own orders.
 async function fetchAllConfirmationStatusEvents(): Promise<ConfirmationStatusEvent[]> {
-  const rows: ConfirmationStatusEvent[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<ConfirmationStatusEvent>((from, to) =>
+    supabase
       .rpc("get_confirmation_status_events")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as ConfirmationStatusEvent[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .range(from, to));
 }
 
 // order_id -> confirmation_status -> latest time that status was set.

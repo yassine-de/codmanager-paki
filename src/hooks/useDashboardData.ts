@@ -6,6 +6,7 @@ import { formatPKT, startOfDayPKT, endOfDayPKT } from "@/lib/timezone";
 import { confirmationRatePercent } from "@/lib/confirmation-rate";
 import { deliveryRatePercent, isDeliveredStatus, isInShippedDeliveryPool } from "@/lib/delivery-rate";
 import type { DateRange } from "react-day-picker";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 export interface DashboardOrder {
   id: string;
@@ -59,7 +60,6 @@ export interface DashboardKPIs {
 }
 
 const DASHBOARD_ORDER_SELECT = "id, order_id, confirmation_status, delivery_status, total_amount, price, quantity, product_name, seller_id, created_at, confirmed_at, delivered_at, last_attempt_at, last_activity_at, updated_at";
-const DASHBOARD_PAGE_SIZE = 1000;
 
 type ConfirmationStatusEvent = { order_id: string; new_value: string; created_at: string };
 
@@ -72,37 +72,19 @@ type ConfirmationStatusEvent = { order_id: string; new_value: string; created_at
 // seller's own orders' events for a seller — instead of querying the table
 // directly (which would silently come back empty for a seller).
 async function fetchAllConfirmationStatusEvents(): Promise<ConfirmationStatusEvent[]> {
-  const rows: ConfirmationStatusEvent[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<ConfirmationStatusEvent>((from, to) =>
+    supabase
       .rpc("get_confirmation_status_events")
-      .range(from, from + DASHBOARD_PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as ConfirmationStatusEvent[];
-    rows.push(...page);
-    if (page.length < DASHBOARD_PAGE_SIZE) break;
-    from += DASHBOARD_PAGE_SIZE;
-  }
-  return rows;
+      .range(from, to));
 }
 
 // Same RPC shape, sourced from get_delivery_status_events() instead — see
 // deliveryEventDate below for why deliveryPool needs this too.
 async function fetchAllDeliveryStatusEvents(): Promise<ConfirmationStatusEvent[]> {
-  const rows: ConfirmationStatusEvent[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<ConfirmationStatusEvent>((from, to) =>
+    supabase
       .rpc("get_delivery_status_events")
-      .range(from, from + DASHBOARD_PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as ConfirmationStatusEvent[];
-    rows.push(...page);
-    if (page.length < DASHBOARD_PAGE_SIZE) break;
-    from += DASHBOARD_PAGE_SIZE;
-  }
-  return rows;
+      .range(from, to));
 }
 
 // order_id -> status -> latest time that status was set (reused for both
@@ -173,25 +155,13 @@ function getBasisDate(o: DashboardOrder, basis: DateBasis): Date {
 }
 
 async function fetchAllDashboardOrders(): Promise<DashboardOrder[]> {
-  const rows: DashboardOrder[] = [];
-  let from = 0;
-
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<DashboardOrder>((from, to) =>
+    supabase
       .from("orders")
       .select(DASHBOARD_ORDER_SELECT)
       .order("created_at", { ascending: false })
-      .range(from, from + DASHBOARD_PAGE_SIZE - 1);
-
-    if (error) throw error;
-
-    const page = (data || []) as DashboardOrder[];
-    rows.push(...page);
-    if (page.length < DASHBOARD_PAGE_SIZE) break;
-    from += DASHBOARD_PAGE_SIZE;
-  }
-
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 function reachedConfirmedStage(o: DashboardOrder): boolean {

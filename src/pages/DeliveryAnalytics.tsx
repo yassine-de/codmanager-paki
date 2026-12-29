@@ -26,6 +26,7 @@ import { DateRange } from "react-day-picker";
 import { supabase } from "@/integrations/supabase/client";
 import { isDeliveredStatus, isInShippedDeliveryPool } from "@/lib/delivery-rate";
 import { useAuth } from "@/contexts/AuthContext";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -86,7 +87,6 @@ type AgentSortField = "name" | "shipped" | "delivered" | "failed" | "rate";
 
 const ORDER_SELECT =
   "id, order_id, confirmation_status, confirmation_channel, delivery_status, product_name, seller_id, agent_id, original_agent_id, customer_city, created_at, confirmed_at, delivered_at, updated_at, shipping_status, source_ref, follow_up_note, shipments(tracking_number, carriers(name))";
-const PAGE_SIZE = 1000;
 
 const CONFIRMED_DELIVERY_STATUSES = [
   "booked", "printed", "dispatched", "shipped", "in_transit", "with_courier", "out_for_delivery",
@@ -238,97 +238,56 @@ function isWithinRange(date: Date, range: DateRange | undefined): boolean {
 // ─── Data Fetching ────────────────────────────────────────────────────────────
 
 async function fetchAllOrders(): Promise<Order[]> {
-  const rows: Order[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<Order>((from, to) =>
+    supabase
       .from("orders")
       .select(ORDER_SELECT)
       .order("created_at", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as Order[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 async function fetchAllDeliveryStatusEvents(): Promise<DeliveryStatusEvent[]> {
-  const rows: DeliveryStatusEvent[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<DeliveryStatusEvent>((from, to) =>
+    supabase
       .from("order_history")
       .select("order_id, old_value, new_value, created_at")
       .eq("field_changed", "delivery_status")
       .order("created_at", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as DeliveryStatusEvent[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 async function fetchAllConfirmedByEvents(): Promise<{ order_id: string; changed_by: string | null; created_at: string }[]> {
-  const rows: { order_id: string; changed_by: string | null; created_at: string }[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<{ order_id: string; changed_by: string | null; created_at: string }>((from, to) =>
+    supabase
       .from("order_history")
       .select("order_id, changed_by, created_at")
       .eq("field_changed", "confirmation_status")
       .eq("new_value", "confirmed")
       .order("created_at", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as { order_id: string; changed_by: string | null; created_at: string }[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 async function fetchAllFollowUpHistory(): Promise<FollowUpStatusEvent[]> {
-  const rows: FollowUpStatusEvent[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<FollowUpStatusEvent>((from, to) =>
+    supabase
       .from("order_history")
       .select("order_id, changed_by, old_value, new_value, created_at")
       .eq("field_changed", "follow_up_status")
       .order("created_at", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as FollowUpStatusEvent[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .order("id")
+      .range(from, to));
 }
 
 async function fetchAllFollowUps(): Promise<FollowUpRow[]> {
-  const rows: FollowUpRow[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
+  return fetchAllPages<FollowUpRow>((from, to) =>
+    supabase
       .from("order_follow_ups" as any)
       .select("order_id, follow_up_status, updated_by, updated_at")
       .order("updated_at", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data || []) as FollowUpRow[];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-  return rows;
+      .range(from, to));
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────

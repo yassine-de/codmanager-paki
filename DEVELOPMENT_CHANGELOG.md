@@ -22,6 +22,13 @@ For every relevant change, add an entry before pushing:
 ## Changes
 
 ### 2026-12-29 - Anwar Bounasser
+- Commit: `Load analytics and dashboard pages in parallel`
+- Area: Analytics / Dashboard / Performance
+- Change: New shared helper `src/lib/fetch-all-pages.ts` (first page alone, then 8 at a time) replaces the one-page-after-another loops in Dashboard data, Delivery, Seller, My (seller product), Finance and Confirmation Analytics. `id` added as a tiebreaker on `orders` / `order_history` / `shipments` queries.
+- Reason: Same slow loading as Confirmation Analytics on other pages.
+- Notes: Build, `tsc` and lint unchanged; helper checked against 0 to 51,524 fake rows. Load time not measured in the browser. Still slow in the database, not changed: `agent_activity_log` policy and `get_confirmation_status_events` / `get_delivery_status_events` (per-row `is_staff`).
+
+### 2026-12-29 - Anwar Bounasser
 - Commit: `Evaluate staff RLS policies once per query`
 - Area: Database / Security policy / Performance
 - Change: "Staff manage orders" and "Staff manage order_history" now use `(SELECT is_staff(auth.uid()))`, so the check runs once per query instead of once per row (migration `20261229110000`, applied live).
