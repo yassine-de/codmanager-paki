@@ -21,6 +21,13 @@ For every relevant change, add an entry before pushing:
 
 ## Changes
 
+### 2026-12-29 - Anwar Bounasser
+- Commit: `Load Confirmation Analytics pages in parallel`
+- Area: Analytics / Performance / Database
+- Change: Confirmation Analytics now fetches its `orders` and `order_history` pages 8 at a time instead of one after another (about 64 sequential requests before), with a stable `id` tiebreaker, and caches both for 5 minutes. Added partial index `idx_order_history_confirmation_events` (migration `20261229100000`, applied live).
+- Reason: User reported the page takes long to show data.
+- Notes: One history page took 1.5-1.9 s in the database, mostly because the RLS policy evaluates `is_staff(auth.uid())` per row. Writing it as `(select is_staff(auth.uid()))` brought it to 75 ms in a rolled-back test; that security policy change is proposed but NOT applied. Page load time was not measured in the browser (not logged in). No new `tsc`/`eslint` issues.
+
 ### 2026-12-25 - Anwar Bounasser
 - Commit: data/config only (follow-up to `7f03cd1`)
 - Area: Shipping / PostEx

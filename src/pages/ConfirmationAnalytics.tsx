@@ -18,6 +18,23 @@ import { useAuth } from "@/contexts/AuthContext";
 
 type DateField = "created" | "updated";
 
+const PAGE_SIZE = 1000; // Supabase's per-request row cap
+const PARALLEL_PAGES = 8;
+
+// Fetches pages in parallel waves: one-after-another took ~60 round trips on this page.
+async function fetchAllPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+  const all: T[] = [];
+  for (let start = 0; ; start += PARALLEL_PAGES) {
+    const results = await Promise.all(Array.from({ length: PARALLEL_PAGES }, (_, i) =>
+      page((start + i) * PAGE_SIZE, (start + i + 1) * PAGE_SIZE - 1)));
+    for (const { data, error } of results) {
+      if (error) throw error;
+      all.push(...(data ?? []));
+      if ((data?.length ?? 0) < PAGE_SIZE) return all;
+    }
+  }
+}
+
 export default function ConfirmationAnalytics() {
   const { authUser } = useAuth();
   const isGeneralManager = authUser?.role === "general_manager";
@@ -33,32 +50,22 @@ export default function ConfirmationAnalytics() {
   // so we paginate to avoid silently missing orders (which causes under-counting).
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["confirmation-analytics-orders"],
-    queryFn: async () => {
-      const pageSize = 1000;
-      let from = 0;
-      const all: Array<{
-        id: string; order_id: string; confirmation_status: string; confirmation_channel: string | null;
-        delivery_status: string; cancel_reason: string | null; product_name: string; seller_id: string;
-        agent_id: string | null; original_agent_id: string | null; created_at: string;
-        confirmed_at: string | null; delivered_at: string | null; assigned_at: string | null;
-        last_attempt_at: string | null; last_activity_at: string | null; updated_at: string;
-        price: number | null; quantity: number | null; postpone_date: string | null; attempt_count: number | null;
-        source_ref: string | null;
-      }> = [];
-      while (true) {
-        const { data, error } = await supabase
-          .from("orders")
-          .select("id, order_id, confirmation_status, confirmation_channel, delivery_status, cancel_reason, product_name, seller_id, agent_id, original_agent_id, created_at, confirmed_at, delivered_at, assigned_at, last_attempt_at, last_activity_at, updated_at, price, quantity, postpone_date, attempt_count, source_ref")
-          .order("created_at", { ascending: false })
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        if (!data || data.length === 0) break;
-        all.push(...data);
-        if (data.length < pageSize) break;
-        from += pageSize;
-      }
-      return all;
-    },
+    staleTime: 5 * 60_000,
+    queryFn: () => fetchAllPages<{
+      id: string; order_id: string; confirmation_status: string; confirmation_channel: string | null;
+      delivery_status: string; cancel_reason: string | null; product_name: string; seller_id: string;
+      agent_id: string | null; original_agent_id: string | null; created_at: string;
+      confirmed_at: string | null; delivered_at: string | null; assigned_at: string | null;
+      last_attempt_at: string | null; last_activity_at: string | null; updated_at: string;
+      price: number | null; quantity: number | null; postpone_date: string | null; attempt_count: number | null;
+      source_ref: string | null;
+    }>((from, to) =>
+      supabase
+        .from("orders")
+        .select("id, order_id, confirmation_status, confirmation_channel, delivery_status, cancel_reason, product_name, seller_id, agent_id, original_agent_id, created_at, confirmed_at, delivered_at, assigned_at, last_attempt_at, last_activity_at, updated_at, price, quantity, postpone_date, attempt_count, source_ref")
+        .order("created_at", { ascending: false })
+        .order("id") // stable order, so parallel pages don't overlap
+        .range(from, to)),
   });
 
   // Fetch profiles for sellers & agents
@@ -86,31 +93,21 @@ export default function ConfirmationAnalytics() {
   // otherwise recent events (today's actions) get cut off when history grows large.
   const { data: orderHistory = [] } = useQuery({
     queryKey: ["order-history-for-analytics"],
-    queryFn: async () => {
-      const pageSize = 1000;
-      let from = 0;
-      const all: Array<{ order_id: string; field_changed: string; old_value: string | null; new_value: string | null; created_at: string; changed_by: string }> = [];
-      while (true) {
-        const { data, error } = await supabase
-          .from("order_history")
-          .select("order_id, field_changed, old_value, new_value, created_at, changed_by")
-          // "agent_id" is legacy and has zero rows in the live table — the app's
-          // claim mechanism writes "agent_lock" (old_value null -> agent's id
-          // when claimed, back to null when released) instead. Querying
-          // "agent_id" silently returned nothing, so every claim-to-response
-          // time metric on this page (Handling Time, SmartRecommendations'
-          // Avg Time / "Agent is slow" detection) always showed N/A / defaulted.
-          .in("field_changed", ["confirmation_status", "agent_lock"])
-          .order("created_at", { ascending: true })
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        if (!data || data.length === 0) break;
-        all.push(...data);
-        if (data.length < pageSize) break;
-        from += pageSize;
-      }
-      return all;
-    },
+    staleTime: 5 * 60_000,
+    queryFn: () => fetchAllPages<{ order_id: string; field_changed: string; old_value: string | null; new_value: string | null; created_at: string; changed_by: string }>((from, to) =>
+      supabase
+        .from("order_history")
+        .select("order_id, field_changed, old_value, new_value, created_at, changed_by")
+        // "agent_id" is legacy and has zero rows in the live table — the app's
+        // claim mechanism writes "agent_lock" (old_value null -> agent's id
+        // when claimed, back to null when released) instead. Querying
+        // "agent_id" silently returned nothing, so every claim-to-response
+        // time metric on this page (Handling Time, SmartRecommendations'
+        // Avg Time / "Agent is slow" detection) always showed N/A / defaulted.
+        .in("field_changed", ["confirmation_status", "agent_lock"])
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to)),
   });
 
   // Fetch calls for duration tracking
