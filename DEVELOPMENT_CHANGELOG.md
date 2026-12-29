@@ -22,6 +22,13 @@ For every relevant change, add an entry before pushing:
 ## Changes
 
 ### 2026-12-29 - Anwar Bounasser
+- Commit: `Show order date in the Out of Stock table`
+- Area: Warehouse / UI
+- Change: The Out of Stock table has a new "Order date" column (order `created_at`, date and time).
+- Reason: User asked for the date there.
+- Notes: No new `tsc`/`eslint` issues; not checked in the browser. Noticed: the list is limited to 200 orders while 379 are out of stock; not changed.
+
+### 2026-12-29 - Anwar Bounasser
 - Commit: `Evaluate staff checks once in activity log and event functions`
 - Area: Database / Security policy / Performance
 - Change: The `agent_activity_log` staff policy and `get_confirmation_status_events` / `get_delivery_status_events` now use `(SELECT is_staff(auth.uid()))` (migration `20261229120000`, applied live).

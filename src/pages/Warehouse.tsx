@@ -3117,6 +3117,7 @@ export default function Warehouse({ section = "dashboard" }: { section?: Warehou
                     onToggleRow={toggleOutOfStockRow}
                     onRestockRow={restockAndRetry}
                     restockingId={restockingId}
+                    showOrderDate
                   />
                 </CardContent>
               </Card>
@@ -3705,6 +3706,7 @@ function DispatchTable({
   onToggleRow,
   selectable = false,
   showReadyAt = false,
+  showOrderDate = false,
   onPrintRow,
   printingRow = false,
   onRestockRow,
@@ -3718,13 +3720,14 @@ function DispatchTable({
   onToggleRow?: (id: string) => void;
   selectable?: boolean;
   showReadyAt?: boolean;
+  showOrderDate?: boolean;
   onPrintRow?: (row: FulfillmentRow) => void;
   printingRow?: boolean;
   onRestockRow?: (row: FulfillmentRow) => void;
   restockingId?: string | null;
 }) {
   const showActions = !!onPrintRow || !!onRestockRow;
-  const columnCount = (selectable ? 7 : 6) + (showReadyAt ? 1 : 0) + (showActions ? 1 : 0);
+  const columnCount = (selectable ? 7 : 6) + (showReadyAt ? 1 : 0) + (showOrderDate ? 1 : 0) + (showActions ? 1 : 0);
   const selectedDisplayedCount = selectable
     ? rows.filter((row) => selectedIds?.has(row.fulfillment_item_id)).length
     : 0;
@@ -3744,6 +3747,7 @@ function DispatchTable({
             </TableHead>
           )}
           <TableHead className="h-9 text-xs">Order</TableHead>
+          {showOrderDate && <TableHead className="h-9 text-xs">Order date</TableHead>}
           <TableHead className="h-9 text-xs">Customer</TableHead>
           <TableHead className="h-9 text-xs">Product</TableHead>
           <TableHead className="h-9 text-xs">Courier</TableHead>
@@ -3774,6 +3778,12 @@ function DispatchTable({
               <div className="font-mono text-xs font-semibold">{row.order_id}</div>
               {row.system_id && <div className="text-[11px] text-muted-foreground">#{row.system_id}</div>}
             </TableCell>
+            {showOrderDate && (
+              <TableCell>
+                <div className="text-xs font-medium whitespace-nowrap">{format(new Date(row.created_at), "MMM d, yyyy")}</div>
+                <div className="text-[11px] text-muted-foreground">{format(new Date(row.created_at), "HH:mm")}</div>
+              </TableCell>
+            )}
             <TableCell>
               <div className="text-sm font-medium">{row.customer_name}</div>
               <div className="text-[11px] text-muted-foreground">{row.customer_city}</div>
