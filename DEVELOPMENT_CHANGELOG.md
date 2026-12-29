@@ -22,6 +22,13 @@ For every relevant change, add an entry before pushing:
 ## Changes
 
 ### 2026-12-29 - Anwar Bounasser
+- Commit: `Evaluate staff checks once in activity log and event functions`
+- Area: Database / Security policy / Performance
+- Change: The `agent_activity_log` staff policy and `get_confirmation_status_events` / `get_delivery_status_events` now use `(SELECT is_staff(auth.uid()))` (migration `20261229120000`, applied live).
+- Reason: Dashboard and Agent Monitoring queries were slow; approved by the user.
+- Notes: Same access rules; row counts for admin, seller and anon identical before and after. Page query times went from 0.7-1.9 s to 0.05-0.24 s (database time).
+
+### 2026-12-29 - Anwar Bounasser
 - Commit: `Load analytics and dashboard pages in parallel`
 - Area: Analytics / Dashboard / Performance
 - Change: New shared helper `src/lib/fetch-all-pages.ts` (first page alone, then 8 at a time) replaces the one-page-after-another loops in Dashboard data, Delivery, Seller, My (seller product), Finance and Confirmation Analytics. `id` added as a tiebreaker on `orders` / `order_history` / `shipments` queries.
