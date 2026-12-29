@@ -22,6 +22,13 @@ For every relevant change, add an entry before pushing:
 ## Changes
 
 ### 2026-12-29 - Anwar Bounasser
+- Commit: `Evaluate staff RLS policies once per query`
+- Area: Database / Security policy / Performance
+- Change: "Staff manage orders" and "Staff manage order_history" now use `(SELECT is_staff(auth.uid()))`, so the check runs once per query instead of once per row (migration `20261229110000`, applied live).
+- Reason: Analytics pages were slow; approved by the user.
+- Notes: Same access rule. Row counts seen by an admin, a seller and anon were identical before and after. One `order_history` page went from 1.5-1.9 s to 4-63 ms (database time; page load not measured in the browser).
+
+### 2026-12-29 - Anwar Bounasser
 - Commit: `Load Confirmation Analytics pages in parallel`
 - Area: Analytics / Performance / Database
 - Change: Confirmation Analytics now fetches its `orders` and `order_history` pages 8 at a time instead of one after another (about 64 sequential requests before), with a stable `id` tiebreaker, and caches both for 5 minutes. Added partial index `idx_order_history_confirmation_events` (migration `20261229100000`, applied live).
