@@ -75,6 +75,9 @@ async function uploadMediaHandle(base: string, token: string, fileUrl: string): 
   return uploaded.h as string;
 }
 
+const isOwnMediaUrl = (url?: string | null) =>
+  /^https?:\/\//i.test(url || "") && !/\.(whatsapp\.net|fbcdn\.net|fbsbx\.com)\//i.test(url || "");
+
 function buildComponents(t: any, headerHandle?: string) {
   const components: any[] = [];
   // Header
@@ -287,7 +290,7 @@ Deno.serve(async (req) => {
       for (const it of items) {
         const { data: rows } = await supabase
           .from("whatsapp_templates")
-          .select("id")
+          .select("id, header_media_url")
           .eq("meta_template_name", it.name)
           .eq("language", it.language);
 
@@ -304,7 +307,9 @@ Deno.serve(async (req) => {
               category: String(it.category || "UTILITY").toUpperCase(),
               header_type: parsed.header_type,
               header_text: parsed.header_text,
-              header_media_url: parsed.header_media_url,
+              // Meta returns a temporary whatsapp.net preview link that it can't download when
+              // sending (403): never let it replace our own file.
+              header_media_url: isOwnMediaUrl(rows[0].header_media_url) ? rows[0].header_media_url : parsed.header_media_url,
               body: parsed.body,
               footer: parsed.footer,
               buttons: parsed.buttons,

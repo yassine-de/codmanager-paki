@@ -127,6 +127,49 @@ async function kick(campaignId: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Safety checks
+// ---------------------------------------------------------------------------
+const CANARY_SIZE = 20;
+const CANARY_WAIT_MS = 30_000;
+const HEALTH_WINDOW_MS = 90_000;
+// Failures that are about one customer, not about the campaign.
+const PER_RECIPIENT_TEXT = /undeliverable|not a valid|mal format|healthy ecosystem|experiment|opted? ?out|1310(09|21|26|30|47|49|50)|133010/i;
+
+// Meta downloads the header file itself at send time, and only reports a failure later.
+async function headerMediaProblem(template: any): Promise<string | null> {
+  const type = String(template?.header_type || "").toLowerCase();
+  if (!["image", "video", "document"].includes(type)) return null;
+  const url = String(template.header_media_url || "");
+  const fix = "Edit the template and use 'Upload from PC' for the header, then try again.";
+  if (!/^https?:\/\//i.test(url)) return `The template has no header file. ${fix}`;
+  if (/\.(whatsapp\.net|fbcdn\.net|fbsbx\.com)\//i.test(url)) return `The template header is a temporary WhatsApp link that cannot be sent. ${fix}`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    await res.body?.cancel();
+    if (!res.ok) return `The template header file cannot be downloaded (HTTP ${res.status}). ${fix}`;
+  } catch (_) {
+    return `The template header file cannot be downloaded. ${fix}`;
+  }
+  return null;
+}
+
+// Looks at what happened recently, including failures Meta reports after accepting a message
+// (bad media, payment or account problems, daily limit). Returns why sending should stop.
+async function recentFailureProblem(campaignId: string): Promise<string | null> {
+  const since = new Date(Date.now() - HEALTH_WINDOW_MS).toISOString();
+  const [{ data: failed }, { count: accepted }] = await Promise.all([
+    admin.from("whatsapp_campaign_recipients").select("error_message")
+      .eq("campaign_id", campaignId).eq("status", "failed").gte("failed_at", since).limit(200),
+    admin.from("whatsapp_campaign_recipients").select("id", { count: "exact", head: true })
+      .eq("campaign_id", campaignId).gte("sent_at", since).neq("status", "failed"),
+  ]);
+  const systemic = (failed ?? []).map((f: any) => String(f.error_message || "")).filter((m: string) => !PER_RECIPIENT_TEXT.test(m));
+  const processed = (failed?.length ?? 0) + (accepted ?? 0);
+  if (systemic.length < 10 || systemic.length < processed * 0.5) return null;
+  return `Paused: most recent messages are failing. ${systemic[0].replace(/"fbtrace_id.*$/, "").slice(0, 250)}`;
+}
+
+// ---------------------------------------------------------------------------
 // Sending
 // ---------------------------------------------------------------------------
 function buildSender(template: any, settings: any, dryRun: boolean, dryFail: string | null) {
@@ -243,6 +286,14 @@ async function runSlice(campaign: any): Promise<boolean> {
     return false;
   }
 
+  if (!dryRun) {
+    const problem = await headerMediaProblem(template);
+    if (problem) {
+      await setCampaign(id, { status: "paused", last_error: problem });
+      return false;
+    }
+  }
+
   const send = buildSender(template, settings, dryRun, dryRun ? (campaign.filters?.__dry_fail ?? null) : null);
   const throttle = Math.max(1, Math.min(MAX_PER_MINUTE, Number(campaign.throttle_per_minute) || 60));
   let perTick = Math.max(1, Math.round(throttle / 60));
@@ -250,6 +301,14 @@ async function runSlice(campaign: any): Promise<boolean> {
 
   const startedAt = Date.now();
   let processed = 0;
+  // Nothing sent in the last few minutes means a start or a resume: try a few first.
+  const { count: recent } = await admin
+    .from("whatsapp_campaign_recipients")
+    .select("id", { count: "exact", head: true })
+    .eq("campaign_id", id)
+    .gte("sent_at", new Date(Date.now() - 3 * 60_000).toISOString());
+  let canary = !recent;
+  let ticks = 0;
   let streak = { code: "", n: 0 };
 
   while (Date.now() - startedAt < MAX_RUN_MS && processed < MAX_PER_RUN) {
@@ -265,7 +324,7 @@ async function runSlice(campaign: any): Promise<boolean> {
     const tickStart = Date.now();
     const { data: claimed, error: claimErr } = await admin.rpc("campaign_claim_recipients", {
       p_campaign_id: id,
-      p_limit: perTick,
+      p_limit: canary ? Math.min(perTick, CANARY_SIZE) : perTick,
     });
     if (claimErr) throw new Error(`claim failed: ${claimErr.message}`);
 
@@ -320,6 +379,16 @@ async function runSlice(campaign: any): Promise<boolean> {
     if (pauseReason) {
       await setCampaign(id, { status: "paused", last_error: pauseReason });
       return false;
+    }
+
+    if (canary || ++ticks % 5 === 0) {
+      if (canary) await sleep(CANARY_WAIT_MS); // give Meta time to report failures
+      canary = false;
+      const problem = await recentFailureProblem(id);
+      if (problem) {
+        await setCampaign(id, { status: "paused", last_error: problem });
+        return false;
+      }
     }
 
     if (results.some((r: any) => r.rate_limited)) {

@@ -1084,10 +1084,18 @@ async function handleIncoming(value: any) {
       : null;
     const update: Record<string, unknown> = { status: s.status };
     if (errMsg) update.error_message = errMsg;
-    const { error } = await admin
+    const saveStatus = () => admin
       .from("whatsapp_messages")
       .update(update)
-      .eq("meta_message_id", s.id);
+      .eq("meta_message_id", s.id)
+      .select("id");
+    let { data: saved, error } = await saveStatus();
+    // A failure can arrive before a campaign has finished logging the message it sent;
+    // without a second try it is lost and the recipient stays "sent" forever.
+    if (!error && !saved?.length && s.status === "failed") {
+      await new Promise((r) => setTimeout(r, 4000));
+      ({ data: saved, error } = await saveStatus());
+    }
     if (error) errLog("status update failed", s.id, error);
     if (s.status === "failed") log("delivery failed", s.id, errMsg);
 

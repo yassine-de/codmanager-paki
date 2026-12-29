@@ -394,8 +394,8 @@ function CampaignRow({
             <h3 className="font-semibold text-base truncate group-hover:text-emerald-500 transition-colors">
               {campaign.name}
             </h3>
-            <Badge variant="outline" className={STATUS_STYLES[campaign.status]}>
-              {STATUS_LABELS[campaign.status]}
+            <Badge variant="outline" className={STATUS_STYLES[campaign.status === "completed" && campaign.failed_count > campaign.sent_count ? "failed" : campaign.status]}>
+              {campaign.status === "completed" && campaign.failed_count > campaign.sent_count ? "Mostly failed" : STATUS_LABELS[campaign.status]}
             </Badge>
             {campaign.scheduled_at && campaign.status === "scheduled" && (
               <Badge variant="outline" className="gap-1 text-xs">

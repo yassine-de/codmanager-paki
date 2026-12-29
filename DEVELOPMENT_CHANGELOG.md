@@ -22,6 +22,13 @@ For every relevant change, add an entry before pushing:
 ## Changes
 
 ### 2026-12-29 - Anwar Bounasser
+- Commit: `Stop campaigns when sends are failing`
+- Area: WhatsApp / Campaigns
+- Change: The runner checks the header media before sending, sends 20 messages first and waits 30 s, then keeps checking recent failures (including the ones Meta reports later) and pauses with the reason. `Refresh from Meta` no longer overwrites an uploaded header file with Meta's temporary link. The webhook retries a `failed` status that arrives before the message is logged. Campaigns with more failures than sends show "Mostly failed".
+- Reason: The 9,656-recipient campaign failed 9,222 times (header link returned 403) and did not stop.
+- Notes: `campaign-runner` v8, `whatsapp-webhook` v12, `whatsapp-templates-sync` v6 deployed. `offer55%` header restored to the uploaded file. Auto-pause verified with a dry run (test campaign deleted). No real send tested. The number is limited to 2,000 customers per 24 h.
+
+### 2026-12-29 - Anwar Bounasser
 - Commit: `Show order date in the Out of Stock table`
 - Area: Warehouse / UI
 - Change: The Out of Stock table has a new "Order date" column (order `created_at`, date and time).
