@@ -22,6 +22,13 @@ For every relevant change, add an entry before pushing:
 ## Changes
 
 ### 2026-12-29 - Anwar Bounasser
+- Commit: `Show campaign funnel and failure reasons`
+- Area: WhatsApp / Campaigns / UI
+- Change: The campaign window shows a funnel (recipients, sent, delivered, read, replied, failed, not sent) and "Why messages failed" grouped by reason with counts, explanation and Meta's message. The campaign card shows the main failure reason. Failure parsing moved to `src/lib/whatsapp-failures.ts`, with new cases for header media, payment and phone format.
+- Reason: User asked to see the full data and the cause of any error.
+- Notes: Checked on localhost with the failed campaign (9,221 header media, 1 phone format). No new `tsc`/`eslint` issues.
+
+### 2026-12-29 - Anwar Bounasser
 - Commit: `Stop campaigns when sends are failing`
 - Area: WhatsApp / Campaigns
 - Change: The runner checks the header media before sending, sends 20 messages first and waits 30 s, then keeps checking recent failures (including the ones Meta reports later) and pauses with the reason. `Refresh from Meta` no longer overwrites an uploaded header file with Meta's temporary link. The webhook retries a `failed` status that arrives before the message is logged. Campaigns with more failures than sends show "Mostly failed".
