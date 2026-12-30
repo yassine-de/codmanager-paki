@@ -107,7 +107,7 @@ export default function OnlineStatusPanel() {
       if (userIds.length === 0) return [];
       const { data } = await supabase
         .from("profiles")
-        .select("user_id, name")
+        .select("user_id, name, active")
         .in("user_id", userIds);
       return data || [];
     },
@@ -130,6 +130,8 @@ export default function OnlineStatusPanel() {
   const users: UserPresence[] = useMemo(() => {
     const profileMap: Record<string, string> = {};
     profiles.forEach((p) => { profileMap[p.user_id] = p.name; });
+    // Deactivated accounts are no longer part of the team.
+    const inactive = new Set(profiles.filter((p) => p.active === false).map((p) => p.user_id));
 
     const presenceMap: Record<string, any> = {};
     presenceData.forEach((p: any) => { presenceMap[p.user_id] = p; });
@@ -138,7 +140,7 @@ export default function OnlineStatusPanel() {
     onlineHoursData.forEach((r) => { onlineSecondsMap[r.user_id] = r.online_seconds; });
 
     return rolesData
-      .filter((r) => !(isGeneralManager && r.role === "admin"))
+      .filter((r) => !inactive.has(r.user_id) && !(isGeneralManager && r.role === "admin"))
       .map((r) => {
         const presence = presenceMap[r.user_id];
         const lastSeen = presence ? new Date(presence.last_seen) : new Date(0);

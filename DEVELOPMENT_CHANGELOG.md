@@ -21,6 +21,13 @@ For every relevant change, add an entry before pushing:
 
 ## Changes
 
+### 2026-12-30 - Anwar Bounasser
+- Commit: `Hide deactivated accounts from Team Status`
+- Area: Dashboard / Users
+- Change: Team Status no longer lists accounts whose profile is deactivated.
+- Reason: User asked that deactivated accounts stop appearing there.
+- Notes: Checked on localhost. No new `tsc`/`eslint` issues.
+
 ### 2026-12-29 - Anwar Bounasser
 - Commit: `Show campaign funnel and failure reasons`
 - Area: WhatsApp / Campaigns / UI
